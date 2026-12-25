@@ -20,3 +20,8 @@ docker-compose.yml
 docs
 README.md
 LICENSE
+
+# Cloudflare 构建产物与本地变量
+.open-next
+.wrangler
+.dev.vars*

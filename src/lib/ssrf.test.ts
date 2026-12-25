@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import http from 'node:http';
-import { isPrivateIP, isValidProxyUrl, runWithSSRFProtection } from './ssrf';
+import dns from 'node:dns/promises';
+import { isBlockedByDNS, isPrivateIP, isValidProxyUrl, runWithSSRFProtection } from './ssrf';
 
 describe('isPrivateIP', () => {
   it.each([
@@ -198,5 +199,33 @@ describe('DNS Rebinding & Connection SSRF Protection (#941)', () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe('isBlockedByDNS 判定缓存', () => {
+  const stubLookup = () =>
+    vi.spyOn(dns, 'lookup').mockResolvedValue([{ address: '127.0.0.1', family: 4 }] as never);
+
+  it('Node 运行时每次都重新解析', async () => {
+    const lookup = stubLookup();
+    expect(await isBlockedByDNS('http://node.example.test/')).toBe(true);
+    expect(await isBlockedByDNS('http://node.example.test/')).toBe(true);
+    expect(lookup).toHaveBeenCalledTimes(2);
+    lookup.mockRestore();
+  });
+
+  it('Cloudflare Workers 上 TTL 内复用判定（含拦截结果），过期后重查', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
+    const lookup = stubLookup();
+    expect(await isBlockedByDNS('http://cf.example.test/a')).toBe(true);
+    expect(await isBlockedByDNS('http://cf.example.test/b')).toBe(true);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(61_000);
+    await isBlockedByDNS('http://cf.example.test/a');
+    expect(lookup).toHaveBeenCalledTimes(2);
+    lookup.mockRestore();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 });

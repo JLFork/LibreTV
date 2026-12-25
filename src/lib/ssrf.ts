@@ -56,6 +56,13 @@ export function isValidProxyUrl(urlString: string): boolean {
   }
 }
 
+/**
+ * 仅 Cloudflare Workers 使用的 DNS 判定短缓存：那里一次 dns.lookup = 2 个 DoH subrequest
+ * （免费版每请求上限 50），而私网目标在连接时还会被平台拦截。
+ */
+const dnsVerdicts = new Map<string, { blocked: boolean; expiresAt: number }>();
+const DNS_VERDICT_TTL_MS = 60 * 1000;
+
 /** DNS 解析后校验目标主机名是否解析到内网/保留地址 */
 export async function isBlockedByDNS(urlString: string): Promise<boolean> {
   try {
@@ -63,8 +70,16 @@ export async function isBlockedByDNS(urlString: string): Promise<boolean> {
     if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.includes(':')) {
       return isPrivateIP(hostname);
     }
+    const cacheable = globalThis.navigator?.userAgent === 'Cloudflare-Workers';
+    const hit = cacheable ? dnsVerdicts.get(hostname) : undefined;
+    if (hit && hit.expiresAt > Date.now()) return hit.blocked;
     const result = await dns.lookup(hostname, { all: true });
-    return result.some((r) => isPrivateIP(r.address));
+    const blocked = result.some((r) => isPrivateIP(r.address));
+    if (cacheable) {
+      if (dnsVerdicts.size >= 500) dnsVerdicts.clear();
+      dnsVerdicts.set(hostname, { blocked, expiresAt: Date.now() + DNS_VERDICT_TTL_MS });
+    }
+    return blocked;
   } catch {
     return false; // 解析失败不阻断，交给后续请求处理
   }

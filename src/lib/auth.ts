@@ -82,6 +82,14 @@ const attemptMap = new Map<string, { count: number; resetAt: number }>();
 const MAX_ATTEMPTS = 10;
 const WINDOW_MS = 10 * 60 * 1000;
 
+/** 限流用的来源 IP。Cloudflare 把真实 IP 追加在客户端自带的 X-Forwarded-For 之后（首段可伪造），故改用 CF-Connecting-IP */
+export function clientIp(headers: Headers): string {
+  if (globalThis.navigator?.userAgent === 'Cloudflare-Workers') {
+    return headers.get('cf-connecting-ip') || 'unknown';
+  }
+  return headers.get('x-forwarded-for')?.split(',')[0]?.trim() || headers.get('x-real-ip') || 'unknown';
+}
+
 export function checkRateLimit(ip: string): boolean {
   const now = Date.now();
   const entry = attemptMap.get(ip);

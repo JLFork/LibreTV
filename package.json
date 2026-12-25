@@ -10,7 +10,9 @@
     "start": "next start -p 8080",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:pages": "opennextjs-cloudflare build --dangerouslyUseUnsupportedNextVersion && node scripts/pages-output.mjs",
+    "preview:pages": "npm run build:pages && wrangler pages dev .open-next/assets --compatibility-date=2025-07-17 --compatibility-flags=nodejs_compat enable_request_signal global_fetch_strictly_public"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.59.0",
@@ -28,6 +30,7 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "1.20.7",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -37,6 +40,12 @@
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.15",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^2.1.8",
+    "wrangler": "^4.177.0"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.23"
+    }
   }
 }

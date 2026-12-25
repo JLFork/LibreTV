@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
-import { SESSION_COOKIE, checkPassword, checkRateLimit, clearRateLimit, sessionFromCookieHeader, signSession, verifySession } from './auth';
+import { SESSION_COOKIE, checkPassword, checkRateLimit, clientIp, clearRateLimit, sessionFromCookieHeader, signSession, verifySession } from './auth';
 
 /**
  * 会话鉴权单测：HMAC 签名/校验、过期、防篡改、密码恒定时间比较、登录限流。
@@ -123,5 +123,19 @@ describe('checkRateLimit', () => {
     expect(checkRateLimit('1.2.3.4')).toBe(false);
     clearRateLimit('1.2.3.4');
     expect(checkRateLimit('1.2.3.4')).toBe(true);
+  });
+});
+
+describe('clientIp', () => {
+  const headers = new Headers({ 'x-forwarded-for': '6.6.6.6, 203.0.113.9', 'cf-connecting-ip': '203.0.113.9' });
+
+  it('Node 运行时沿用 X-Forwarded-For 首段', () => {
+    expect(clientIp(headers)).toBe('6.6.6.6');
+  });
+
+  it('Cloudflare Workers 上忽略可伪造的 X-Forwarded-For', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
+    expect(clientIp(headers)).toBe('203.0.113.9');
+    vi.unstubAllGlobals();
   });
 });
